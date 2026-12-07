@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "SchoolProject": {
+      "title": "SchoolProject",
+      "description": "A graduation project plan (פרויקט גמר) created and shared by Amal Nazareth teachers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique project identifier.",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the publishing teacher.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the publishing teacher.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "primaryTrack": {
+          "type": "string",
+          "enum": ["ict", "hair_makeup", "digital_marketing", "culinary", "autotronics"],
+          "description": "Primary vocational track."
+        },
+        "secondaryTrack": {
+          "type": "string",
+          "enum": ["none", "ict", "hair_makeup", "digital_marketing", "culinary", "autotronics"],
+          "description": "Optional combined secondary vocational track."
+        },
+        "coreSubject": {
+          "type": "string",
+          "enum": ["none", "math", "english", "arabic", "hebrew", "civics"],
+          "description": "Optional accompanying core academic subject (מקצוע ליבה)."
+        },
+        "level": {
+          "type": "string",
+          "enum": ["beginner", "intermediate", "advanced"],
+          "description": "Target student proficiency level."
+        },
+        "outputLanguage": {
+          "type": "string",
+          "enum": ["ar", "he", "bilingual"],
+          "description": "Output language of the project plan."
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title.",
+          "minLength": 3,
+          "maxLength": 220
+        },
+        "summary": {
+          "type": "string",
+          "description": "General project concept connecting to the real labor market.",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "goals": {
+          "type": "array",
+          "description": "Three clear educational and vocational goals."
+        },
+        "vocationalStudentRole": {
+          "type": "string",
+          "description": "What the student executes in the vocational track.",
+          "minLength": 5,
+          "maxLength": 2000
+        },
+        "coreTeacherIntegration": {
+          "type": "string",
+          "description": "How the core subject teacher integrates into the project.",
+          "minLength": 5,
+          "maxLength": 2000
+        },
+        "phases": {
+          "type": "array",
+          "description": "Four structured execution phases and timeline."
+        },
+        "rubric": {
+          "type": "array",
+          "description": "Four evaluation rubric criteria (practical, theoretical, creativity, timeliness)."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the project is visible in the shared school library."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when published."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "authorUid",
+        "authorName",
+        "primaryTrack",
+        "secondaryTrack",
+        "coreSubject",
+        "level",
+        "outputLanguage",
+        "title",
+        "summary",
+        "goals",
+        "vocationalStudentRole",
+        "coreTeacherIntegration",
+        "phases",
+        "rubric",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/schoolProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/SchoolProject" },
+      "description": "Shared Amal Nazareth graduation project library documents."
+    }
+  }
+}

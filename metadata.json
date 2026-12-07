@@ -1,0 +1,8 @@
+{
+  "name": "עמל נצרת · مستشار مشاريع التخرج",
+  "description": "مساعد ذكي ومستشار تربوي ثنائي اللغة (العربية والعبرية) لتخطيط وبناء وتقييم مشاريع التخرج (פרויקט גמר) لمعلمي مدرسة עמל נצרת.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

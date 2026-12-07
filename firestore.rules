@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidSchoolProject(data) {
+      return data.keys().hasAll([
+          'id', 'authorUid', 'authorName', 'primaryTrack', 'secondaryTrack',
+          'coreSubject', 'level', 'outputLanguage', 'title', 'summary',
+          'goals', 'vocationalStudentRole', 'coreTeacherIntegration',
+          'phases', 'rubric', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorUid', 'authorName', 'primaryTrack', 'secondaryTrack',
+          'coreSubject', 'level', 'outputLanguage', 'title', 'summary',
+          'goals', 'vocationalStudentRole', 'coreTeacherIntegration',
+          'phases', 'rubric', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.primaryTrack in ['ict', 'hair_makeup', 'digital_marketing', 'culinary', 'autotronics']
+        && data.secondaryTrack in ['none', 'ict', 'hair_makeup', 'digital_marketing', 'culinary', 'autotronics']
+        && data.coreSubject in ['none', 'math', 'english', 'arabic', 'hebrew', 'civics']
+        && data.level in ['beginner', 'intermediate', 'advanced']
+        && data.outputLanguage in ['ar', 'he', 'bilingual']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 220
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 2000
+        && data.goals is list && data.goals.size() == 3
+        && data.goals[0] is string && data.goals[0].size() >= 2 && data.goals[0].size() <= 400
+        && data.goals[1] is string && data.goals[1].size() >= 2 && data.goals[1].size() <= 400
+        && data.goals[2] is string && data.goals[2].size() >= 2 && data.goals[2].size() <= 400
+        && data.vocationalStudentRole is string && data.vocationalStudentRole.size() >= 5 && data.vocationalStudentRole.size() <= 2000
+        && data.coreTeacherIntegration is string && data.coreTeacherIntegration.size() >= 5 && data.coreTeacherIntegration.size() <= 2000
+        && data.phases is list && data.phases.size() == 4
+        && data.phases[0] is map && data.phases[1] is map && data.phases[2] is map && data.phases[3] is map
+        && data.rubric is list && data.rubric.size() == 4
+        && data.rubric[0] is map && data.rubric[1] is map && data.rubric[2] is map && data.rubric[3] is map
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    match /schoolProjects/{projectId} {
+      allow get: if isSignedIn()
+        && isValidId(projectId)
+        && (existing().isPublic == true || existing().authorUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (resource.data.isPublic == true || resource.data.authorUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidSchoolProject(incoming())
+        && incoming().id == projectId
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().authorUid == request.auth.uid
+        && isValidSchoolProject(incoming())
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'summary', 'goals', 'vocationalStudentRole',
+          'coreTeacherIntegration', 'phases', 'rubric', 'primaryTrack',
+          'secondaryTrack', 'coreSubject', 'level', 'outputLanguage',
+          'isPublic', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().authorUid == request.auth.uid;
+    }
+  }
+}
