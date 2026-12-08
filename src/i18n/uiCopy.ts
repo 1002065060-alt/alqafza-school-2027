@@ -33,6 +33,15 @@ export interface UiCopy {
   outputLangLabel: string;
   generatePlanBtn: string;
   generatingBtn: string;
+  updateExistingPlanBtn: string;
+  generateNewPlanBtn: string;
+  resetBuilderBtn: string;
+  editPlanBtn: string;
+  saveEditsBtn: string;
+  cancelEditsBtn: string;
+  customRefinePlaceholder: string;
+  customRefineBtn: string;
+  rubricWeightSumLabel: string;
   chatPlaceholder: string;
   sendChatBtn: string;
   shorthandHint: string;
@@ -88,7 +97,35 @@ export interface UiCopy {
   helpBackAdvisorBtn: string;
   blankWorksheetTitle: string;
   blankWorksheetSubtitle: string;
+  vidsSectionTitle: string;
+  vidsSectionSubtitle: string;
+  vidsStyleLabel: string;
+  vidsStylePitch: string;
+  vidsStyleProcess: string;
+  vidsStyleMarketing: string;
+  vidsLangLabel: string;
+  vidsLangEn: string;
+  vidsLangAr: string;
+  vidsLangHe: string;
+  vidsGenerateBtn: string;
+  vidsGeneratingBtn: string;
+  vidsPromptBoxLabel: string;
+  vidsCopyPromptBtn: string;
+  vidsStoryboardTitle: string;
+  vidsVisualCueLabel: string;
+  vidsVoiceoverLabel: string;
+  vidsOnScreenLabel: string;
+  reqFileTitle: string;
+  reqFileUploadBtn: string;
+  reqFileReplaceBtn: string;
+  reqFileRemoveBtn: string;
+  reqFileFormatsHint: string;
+  reqFileAttachedLabel: string;
+  reqFileSizeError: string;
+  reqFileTypeError: string;
   errorTitle: string;
+  copyrightText: string;
+  contactEmailLabel: string;
 }
 
 const AR_COPY: UiCopy = {
@@ -126,6 +163,15 @@ const AR_COPY: UiCopy = {
   outputLangLabel: '4. لغة المخرجات',
   generatePlanBtn: 'توليد خطة المشروع',
   generatingBtn: 'جاري إعداد الخطة...',
+  updateExistingPlanBtn: 'تحديث الخطة الحالية بالاختيارات',
+  generateNewPlanBtn: 'توليد خطة جديدة من البداية',
+  resetBuilderBtn: 'حذف المتطلبات والبدء من جديد',
+  editPlanBtn: 'تعديل الخطة',
+  saveEditsBtn: 'حفظ التعديلات',
+  cancelEditsBtn: 'إلغاء',
+  customRefinePlaceholder: 'اطلب تعديلاً مخصصاً على هذه الخطة (مثلاً: أضف ميزانية أو بدّل الأداة)...',
+  customRefineBtn: 'تطبيق التعديل',
+  rubricWeightSumLabel: 'مجموع الأوزان:',
   chatPlaceholder: 'اكتب أرقاماً (مثل: 4 مع 3، متوسط، عربي) أو اطلب تعديلاً...',
   sendChatBtn: 'إرسال',
   shorthandHint: 'تلميح: يمكنك كتابة الأرقام مباشرة مثل "5 مع 1، متقدم، ثنائي" أو الضغط على لوحة الإعداد.',
@@ -187,7 +233,36 @@ const AR_COPY: UiCopy = {
   helpBackAdvisorBtn: 'العودة إلى المستشار الذكي',
   blankWorksheetTitle: 'نموذج تخطيط مشروع تخرج (نسخة فارغة للطباعة)',
   blankWorksheetSubtitle: 'يُستخدم هذا النموذج لتعبئة خطة مشروع التخرج يدوياً أو مع الطلاب في الورشة.',
+  vidsSectionTitle: '6. توليد برومبت فيديو لبرنامج Google Vids (VIDS)',
+  vidsSectionSubtitle:
+    'أنشئ برومبت جاهزاً للنسخ داخل ميزة "Help me create" في Google Vids مع سيناريو المشاهد والتعليق الصوتي.',
+  vidsStyleLabel: 'نمط الفيديو',
+  vidsStylePitch: 'عرض للجنة التقييم',
+  vidsStyleProcess: 'توثيق مراحل الورشة',
+  vidsStyleMarketing: 'فيديو تسويقي للمشروع',
+  vidsLangLabel: 'لغة برومبت VIDS',
+  vidsLangEn: 'English (موصى به لـ VIDS)',
+  vidsLangAr: 'العربية',
+  vidsLangHe: 'עברית',
+  vidsGenerateBtn: 'توليد برومبت VIDS',
+  vidsGeneratingBtn: 'جاري إعداد برومبت الفيديو...',
+  vidsPromptBoxLabel: 'البرومبت الجاهز للصق في Google Vids ("Help me create")',
+  vidsCopyPromptBtn: 'نسخ برومبت VIDS',
+  vidsStoryboardTitle: 'مخطط المشاهد المقترح (Storyboard)',
+  vidsVisualCueLabel: 'المشهد البصري',
+  vidsVoiceoverLabel: 'التعليق الصوتي',
+  vidsOnScreenLabel: 'النص على الشاشة',
+  reqFileTitle: 'ملف متطلبات المشروع للتخصص (اختياري — غير إجباري)',
+  reqFileUploadBtn: 'رفع ملف متطلبات التخصص (اختياري)',
+  reqFileReplaceBtn: 'تغيير الملف',
+  reqFileRemoveBtn: 'إزالة',
+  reqFileFormatsHint: 'اختياري: يمكنك التوليد مباشرة بدون ملف، أو إرفاق PDF أو صورة أو نص حتى 4MB.',
+  reqFileAttachedLabel: 'ملف مرفق للتخصص',
+  reqFileSizeError: 'حجم الملف يتجاوز 4 ميجابايت. يرجى اختيار ملف أصغر.',
+  reqFileTypeError: 'صيغة الملف غير مدعومة. يرجى رفع PDF أو صورة أو ملف نصي.',
   errorTitle: 'تعذّر إتمام الطلب',
+  copyrightText: '© 2026 جميع الحقوق محفوظة للأستاذ فياض محاميد · مدرسة التأهيل المهني עמל נצרת',
+  contactEmailLabel: 'البريد الإلكتروني:',
 };
 
 const HE_COPY: UiCopy = {
@@ -225,6 +300,15 @@ const HE_COPY: UiCopy = {
   outputLangLabel: '4. שפת הפלט',
   generatePlanBtn: 'צור תוכנית פרויקט',
   generatingBtn: 'מכין תוכנית...',
+  updateExistingPlanBtn: 'עדכן תוכנית קיימת לפי הבחירות',
+  generateNewPlanBtn: 'צור תוכנית חדשה מהתחלה',
+  resetBuilderBtn: 'נקה דרישות והתחל מחדש',
+  editPlanBtn: 'עריכת תוכנית',
+  saveEditsBtn: 'שמור שינויים',
+  cancelEditsBtn: 'ביטול',
+  customRefinePlaceholder: 'בקשו שינוי מותאם בתוכנית זו (למשל: הוסף תקציב או החלף כלי)...',
+  customRefineBtn: 'החל שינוי',
+  rubricWeightSumLabel: 'סכום משקולות:',
   chatPlaceholder: 'הקלידו מספרים (למשל: 4 עם 3, בינוני, עברית) או בקשו התאמה...',
   sendChatBtn: 'שלח',
   shorthandHint: 'טיפ: ניתן להקליד מספרים ישירות כמו "5 עם 1, מתקדם, דו-לשוני" או לבחור מהלוח.',
@@ -286,7 +370,36 @@ const HE_COPY: UiCopy = {
   helpBackAdvisorBtn: 'חזרה ליועץ החכם',
   blankWorksheetTitle: 'טופס תכנון פרויקט גמר (דף עבודה ריק)',
   blankWorksheetSubtitle: 'דף זה מיועד למילוי ידני או משותף עם התלמידים בסדנה.',
+  vidsSectionTitle: '6. יצירת פרומפט לווידאו בתוכנת Google Vids (VIDS)',
+  vidsSectionSubtitle:
+    'הפקת פרומפט מוכן להדבקה ב-"Help me create" של Google Vids יחד עם תסריט סצנות וקריינות.',
+  vidsStyleLabel: 'סגנון הווידאו',
+  vidsStylePitch: 'הצגה לוועדת הערכה',
+  vidsStyleProcess: 'תיעוד שלבי העבודה בסדנה',
+  vidsStyleMarketing: 'סרטון שיווקי לפרויקט',
+  vidsLangLabel: 'שפת הפרומפט ב-VIDS',
+  vidsLangEn: 'English (מומלץ ל-VIDS)',
+  vidsLangAr: 'ערבית',
+  vidsLangHe: 'עברית',
+  vidsGenerateBtn: 'צור פרומפט ל-VIDS',
+  vidsGeneratingBtn: 'מכין פרומפט לווידאו...',
+  vidsPromptBoxLabel: 'פרומפט מוכן להדבקה ב-Google Vids ("Help me create")',
+  vidsCopyPromptBtn: 'העתק פרומפט VIDS',
+  vidsStoryboardTitle: 'תכנון סצנות מוצע (Storyboard)',
+  vidsVisualCueLabel: 'תיאור ויזואלי',
+  vidsVoiceoverLabel: 'קריינות',
+  vidsOnScreenLabel: 'טקסט על המסך',
+  reqFileTitle: 'קובץ דרישות פרויקט למגמה (רשות — לא חובה)',
+  reqFileUploadBtn: 'העלאת קובץ דרישות למגמה (רשות)',
+  reqFileReplaceBtn: 'החלף קובץ',
+  reqFileRemoveBtn: 'הסר',
+  reqFileFormatsHint: 'רשות בלבד: ניתן ליצור תוכנית ישירות או לצרף PDF, תמונה או טקסט עד 4MB.',
+  reqFileAttachedLabel: 'קובץ מצורף למגמה',
+  reqFileSizeError: 'גודל הקובץ חורג מ-4MB. בחרו קובץ קטן יותר.',
+  reqFileTypeError: 'סוג קובץ לא נתמך. העלו PDF, תמונה או קובץ טקסט.',
   errorTitle: 'לא ניתן להשלים את הבקשה',
+  copyrightText: '© 2026 כל הזכויות שמורות למר פיאד מחאמיד · תיכון מקצועי עמל נצרת',
+  contactEmailLabel: 'דוא״ל:',
 };
 
 export function getUiCopy(lang: UiLanguage): UiCopy {
@@ -305,11 +418,30 @@ export function getUiCopy(lang: UiLanguage): UiCopy {
       nextPageBtn: 'التالي · הבא',
       heroTitle: 'تخطيط مشاريع التخرج · תכנון פרויקט גמר · עמל נצרת',
       generatePlanBtn: 'توليد الخطة · צור תוכנית',
+      updateExistingPlanBtn: 'تحديث الخطة الحالية · עדכן תוכנית קיימת',
+      generateNewPlanBtn: 'خطة جديدة من البداية · תוכנית חדשה מהתחלה',
+      resetBuilderBtn: 'حذف والبدء من جديد · נקה והתחל מחדש',
+      editPlanBtn: 'تعديل · עריכה',
+      saveEditsBtn: 'حفظ التعديلات · שמור שינויים',
+      cancelEditsBtn: 'إلغاء · ביטול',
+      customRefinePlaceholder: 'اطلب تعديلاً على الخطة · בקשו שינוי בתוכנית...',
+      customRefineBtn: 'تطبيق التعديل · החל שינוי',
+      rubricWeightSumLabel: 'المجموع · סה״כ:',
       copyPlanBtn: 'نسخ · העתק',
       printPdfBtn: 'إخراج PDF · ייצוא PDF',
       saveDraftBtn: 'حفظ مسودة · שמור טיוטה',
       publishLibraryBtn: 'مشاركة بالمدرسة · שתף בספרייה',
       helpTitle: 'دليل المساعدة · מדריך עזרה · עמל נצרת',
+      vidsSectionTitle: '6. برومبت فيديو Google Vids · פרומפט ל-VIDS',
+      vidsGenerateBtn: 'توليد برومبت VIDS · צור פרומפט',
+      vidsCopyPromptBtn: 'نسخ برومبت VIDS · העתק',
+      reqFileTitle: 'ملف متطلبات التخصص (اختياري) · קובץ דרישות למגמה (רשות)',
+      reqFileUploadBtn: 'رفع ملف متطلبات (اختياري) · העלאת קובץ (רשות)',
+      reqFileFormatsHint:
+        'اختياري وغير إجباري · רשות ולא חובה (PDF, PNG/JPG, TXT/MD/CSV, max 4MB).',
+      copyrightText:
+        '© 2026 جميع الحقوق محفوظة للأستاذ فياض محاميد · כל הזכויות שמורות לפיאד מחאמיד',
+      contactEmailLabel: 'البريد الإلكتروني · דוא״ל:',
     };
   }
   return AR_COPY;

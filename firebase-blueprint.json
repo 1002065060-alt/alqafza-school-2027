@@ -2,7 +2,7 @@
   "entities": {
     "SchoolProject": {
       "title": "SchoolProject",
-      "description": "A graduation project plan (פרויקט גמר) created and shared by Amal Nazareth teachers.",
+      "description": "A graduation project plan (פרויקט גמר) created, saved, or shared by Amal Nazareth teachers.",
       "type": "object",
       "properties": {
         "id": {
@@ -92,7 +92,7 @@
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when published."
+          "description": "Server timestamp when created."
         },
         "updatedAt": {
           "type": "string",
@@ -126,6 +126,10 @@
     "/schoolProjects/{projectId}": {
       "schema": { "$ref": "#/entities/SchoolProject" },
       "description": "Shared Amal Nazareth graduation project library documents."
+    },
+    "/users/{userId}/drafts/{projectId}": {
+      "schema": { "$ref": "#/entities/SchoolProject" },
+      "description": "Private cloud-synced graduation project drafts owned by an individual teacher."
     }
   }
 }

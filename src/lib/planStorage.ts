@@ -1,5 +1,7 @@
 import {
   GraduationProjectPlan,
+  TrackRequirementFile,
+  VocationalTrackId,
   UiLanguage,
   getTrackLabel,
   getCoreSubjectLabel,
@@ -7,6 +9,28 @@ import {
 } from '../types/project';
 
 const DRAFTS_STORAGE_KEY = 'amal_nazareth_drafts_v1';
+const TRACK_REQ_STORAGE_KEY = 'amal_nazareth_track_requirements_v1';
+
+export type TrackRequirementsMap = Partial<Record<VocationalTrackId, TrackRequirementFile>>;
+
+export function loadTrackRequirements(): TrackRequirementsMap {
+  try {
+    const raw = localStorage.getItem(TRACK_REQ_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as TrackRequirementsMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveTrackRequirements(map: TrackRequirementsMap): void {
+  try {
+    localStorage.setItem(TRACK_REQ_STORAGE_KEY, JSON.stringify(map));
+  } catch (err) {
+    console.warn('Could not persist large requirements file to localStorage:', err);
+  }
+}
 
 export function loadLocalDrafts(): GraduationProjectPlan[] {
   try {

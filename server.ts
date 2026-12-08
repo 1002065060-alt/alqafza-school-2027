@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -173,6 +173,105 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'amal-nazareth-advisor' });
 });
 
+function isTransientError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('DEADLINE_EXCEEDED') ||
+    msg.includes('ECONNRESET') ||
+    msg.includes('fetch failed')
+  );
+}
+
+function extractCleanErrorMessage(err: unknown): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : String(err);
+
+  if (raw.includes('API_KEY') || raw.includes('GEMINI_API_KEY')) {
+    return {
+      status: 500,
+      message: 'مفتاح API غير مضبوط في إعدادات الخادم (Settings > Secrets).',
+    };
+  }
+  if (raw.includes('503') || raw.includes('UNAVAILABLE') || raw.includes('high demand')) {
+    return {
+      status: 503,
+      message:
+        'الخدمة تشهد ضغطاً مؤقتاً حالياً (503). يرجى الانتظار بضع ثوانٍ ثم الضغط على إعادة المحاولة.',
+    };
+  }
+  if (raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')) {
+    return {
+      status: 429,
+      message:
+        'تم تجاوز حد الطلبات المؤقت (429). يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
+    };
+  }
+
+  try {
+    const parsed = JSON.parse(raw);
+    const inner = parsed?.error?.message || parsed?.message;
+    if (typeof inner === 'string' && inner.trim()) {
+      return { status: Number(parsed?.error?.code) || 500, message: inner.trim() };
+    }
+  } catch {
+    // raw is plain text
+  }
+
+  return { status: 500, message: raw || 'حدث خطأ غير متوقع في الخادم.' };
+}
+
+async function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+type GeminiContents = string | { parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> };
+
+async function generateStructuredWithResilience(
+  ai: GoogleGenAI,
+  contents: GeminiContents,
+  systemInstruction: string,
+  responseSchema: Record<string, unknown>
+) {
+  const attempts: Array<{ model: string; delayMs: number; useThinkingLow: boolean }> = [
+    { model: 'gemini-4-hydrogen', delayMs: 0, useThinkingLow: true },
+    { model: 'gemini-4-hydrogen', delayMs: 900, useThinkingLow: true },
+    { model: 'gemini-3.1-flash-lite', delayMs: 600, useThinkingLow: false },
+    { model: 'gemini-3.1-flash-lite', delayMs: 1400, useThinkingLow: false },
+  ];
+
+  let lastError: unknown;
+  for (const attempt of attempts) {
+    if (attempt.delayMs > 0) {
+      await sleep(attempt.delayMs);
+    }
+    try {
+      const response = await ai.models.generateContent({
+        model: attempt.model,
+        contents,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema,
+          ...(attempt.useThinkingLow
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
+        },
+      });
+      return response;
+    } catch (err) {
+      lastError = err;
+      if (!isTransientError(err)) {
+        throw err;
+      }
+      console.warn(`Transient error on ${attempt.model}, retrying/falling back...`);
+    }
+  }
+  throw lastError;
+}
+
 app.post('/api/advisor/plan', async (req, res) => {
   try {
     const {
@@ -180,6 +279,7 @@ app.post('/api/advisor/plan', async (req, res) => {
       selections,
       currentPlan,
       history,
+      requirementsFiles,
     } = req.body ?? {};
 
     if (!message && !selections) {
@@ -210,27 +310,60 @@ app.post('/api/advisor/plan', async (req, res) => {
 ${JSON.stringify(currentPlan)}`
       : '';
 
+    const reqTextParts: string[] = [];
+    const mediaParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
+
+    if (Array.isArray(requirementsFiles)) {
+      for (const file of requirementsFiles) {
+        if (!file || typeof file !== 'object') continue;
+        const label = `ملف متطلبات التخصص (${file.trackId ?? ''}) — ${file.fileName ?? 'requirements'}`;
+        if (typeof file.textContent === 'string' && file.textContent.trim()) {
+          reqTextParts.push(`${label}:\n${file.textContent.slice(0, 30000)}`);
+        } else if (
+          typeof file.base64Data === 'string' &&
+          file.base64Data.length > 0 &&
+          typeof file.mimeType === 'string' &&
+          (file.mimeType === 'application/pdf' || file.mimeType.startsWith('image/'))
+        ) {
+          reqTextParts.push(`تم إرفاق ${label} كمستند مرجعي مرفق. التزم بمتطلباته ومعاييره بدقة عند بناء الخطة.`);
+          mediaParts.push({
+            inlineData: {
+              mimeType: file.mimeType,
+              data: file.base64Data,
+            },
+          });
+        }
+      }
+    }
+
     const promptText = [
       selectionContext,
+      reqTextParts.length > 0
+        ? `ملفات متطلبات المشروع المرفوعة حسب التخصص (يجب الالتزام بها وتطبيقها):\n${reqTextParts.join('\n\n')}`
+        : '',
       existingPlanContext,
       conversationContext ? `سياق المحادثة الأخير:\n${conversationContext}` : '',
-      `رسالة المعلم الحالية:\n${message || 'قم بتوليد خطة مشروع التخرج بناءً على الاختيارات المحددة.'}`,
+      `رسالة المعلم الحالية:\n${
+        message ||
+        (reqTextParts.length > 0
+          ? 'قم بتوليد خطة مشروع التخرج بناءً على الاختيارات وملف المتطلبات المرفق.'
+          : 'قم بتوليد خطة مشروع التخرج بناءً على الاختيارات المحددة.')
+      }`,
     ]
       .filter(Boolean)
       .join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: promptText,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: 'application/json',
-        responseSchema: planResponseSchema,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-      },
-    });
+    const contents: GeminiContents =
+      mediaParts.length > 0
+        ? { parts: [...mediaParts, { text: promptText }] }
+        : promptText;
+
+    const response = await generateStructuredWithResilience(
+      ai,
+      contents,
+      SYSTEM_INSTRUCTION,
+      planResponseSchema
+    );
 
     const rawText = (response.text ?? '').trim();
     if (!rawText) {
@@ -291,16 +424,113 @@ ${JSON.stringify(currentPlan)}`
     res.json(parsed);
   } catch (err) {
     console.error('Gemini advisor error:', err);
-    const errorMessage = err instanceof Error ? err.message : 'Unexpected server error';
-    const statusCode =
-      errorMessage.includes('API_KEY') || errorMessage.includes('GEMINI_API_KEY')
-        ? 500
-        : errorMessage.includes('429') || errorMessage.includes('RESOURCE_EXHAUSTED')
-          ? 429
-          : 500;
-    res.status(statusCode).json({
-      error: errorMessage,
-    });
+    const { status, message } = extractCleanErrorMessage(err);
+    res.status(status).json({ error: message });
+  }
+});
+
+const vidsPromptSchema = {
+  type: Type.OBJECT,
+  properties: {
+    vidsPrompt: {
+      type: Type.STRING,
+      description:
+        'A rich, ready-to-paste prompt for Google Vids "Help me create" describing the video topic, audience, tone, visual style, and key points.',
+    },
+    videoTitle: { type: Type.STRING },
+    durationEstimate: { type: Type.STRING },
+    scenes: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          sceneNumber: { type: Type.INTEGER },
+          title: { type: Type.STRING },
+          visualCue: { type: Type.STRING },
+          voiceover: { type: Type.STRING },
+          onScreenText: { type: Type.STRING },
+        },
+        required: ['sceneNumber', 'title', 'visualCue', 'voiceover', 'onScreenText'],
+      },
+    },
+  },
+  required: ['vidsPrompt', 'videoTitle', 'durationEstimate', 'scenes'],
+};
+
+const VIDS_SYSTEM_INSTRUCTION = `
+أنت خبير في إنتاج الفيديوهات التعليمية والمهنية عبر برنامج Google Vids (VIDS) لمشاريع التخرج في مدرسة "עמל נצרת" (عمال الناصرة).
+مهمتك تحويل خطة مشروع التخرج (פרויקט גמר) إلى:
+1. vidsPrompt: برومبت متكامل وجاهز للنسخ واللصق مباشرة داخل ميزة "Help me create" في برنامج Google Vids، يوضح موضوع الفيديو، الجمهور المستهدف، النبرة، مدة الفيديو، نوع اللقطات والمشاهد المطلوبة، والأقسام الرئيسية للعرض.
+2. scenes: مخطط مشاهد (Storyboard) من 4 إلى 5 مشاهد قصيرة وواضحة يحتوي كل مشهد على:
+   - sceneNumber
+   - title (عنوان المشهد)
+   - visualCue (وصف اللقطة/الخلفية/فيديو الورشة المقترح لـ Google Vids)
+   - voiceover (نص التعليق الصوتي المختصر)
+   - onScreenText (النص القصير الظاهر على الشاشة)
+
+التزم بلغة البرومبت التي طلبها المستخدم (en = الإنجليزية القياسية المثالية لـ Google Vids، ar = العربية، he = العبرية)، واجعل الأسلوب عملياً واحترافياً يعكس واقع ورش مدرسة עמל נצרת وسوق العمل.
+`;
+
+app.post('/api/advisor/vids-prompt', async (req, res) => {
+  try {
+    const { plan, videoStyle = 'pitch', promptLanguage = 'en' } = req.body ?? {};
+    if (!plan || !plan.title) {
+      res.status(400).json({ error: 'يرجى تحديد خطة مشروع لتوليد برومبت الفيديو.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+
+    const styleDesc =
+      videoStyle === 'process'
+        ? 'توثيق خطوات التنفيذ والمراحل العملية في الورشة (Step-by-step Workshop Process)'
+        : videoStyle === 'marketing'
+          ? 'فيديو تسويقي ترويجي للمشروع موجه للعملاء وسوق العمل (Commercial Showcase)'
+          : 'فيديو عرض رسمي لمشروع التخرج أمام لجنة التقييم والمعلمين (Graduation Project Pitch)';
+
+    const langDesc =
+      promptLanguage === 'he'
+        ? 'العبرية (עברית)'
+        : promptLanguage === 'ar'
+          ? 'العربية'
+          : 'الإنجليزية (English — optimal for Google Vids Help me create)';
+
+    const promptText = `حول خطة مشروع التخرج التالية إلى برومبت جاهز لبرنامج Google Vids ومخطط مشاهد من 4 مشاهد:
+- نمط الفيديو المطلوب: ${styleDesc}
+- لغة البرومبت والمشاهد: ${langDesc}
+- خطة المشروع (JSON):
+${JSON.stringify({
+      title: plan.title,
+      summary: plan.summary,
+      primaryTrack: plan.primaryTrack,
+      secondaryTrack: plan.secondaryTrack,
+      coreSubject: plan.coreSubject,
+      level: plan.level,
+      goals: plan.goals,
+      vocationalStudentRole: plan.vocationalStudentRole,
+      coreTeacherIntegration: plan.coreTeacherIntegration,
+      phases: plan.phases,
+    })}`;
+
+    const response = await generateStructuredWithResilience(
+      ai,
+      promptText,
+      VIDS_SYSTEM_INSTRUCTION,
+      vidsPromptSchema
+    );
+
+    const rawText = (response.text ?? '').trim();
+    if (!rawText) {
+      res.status(502).json({ error: 'لم يتم استلام رد لتوليد برومبت VIDS.' });
+      return;
+    }
+
+    const parsed = JSON.parse(rawText);
+    res.json(parsed);
+  } catch (err) {
+    console.error('Gemini Vids prompt error:', err);
+    const { status, message } = extractCleanErrorMessage(err);
+    res.status(status).json({ error: message });
   }
 });
 

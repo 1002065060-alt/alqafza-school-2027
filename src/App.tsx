@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { User } from 'firebase/auth';
-import { LogIn, LogOut, Globe, Printer, ChevronRight, ChevronLeft } from 'lucide-react';
+import { LogIn, LogOut, Globe, Printer, ChevronRight, ChevronLeft, Mail } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TopBar, AppView } from './components/TopBar';
 import { AdvisorPane, BuilderSelections } from './components/AdvisorPane';
@@ -18,6 +18,8 @@ import {
   SchoolProjectDocument,
   ChatMessage,
   UiLanguage,
+  VocationalTrackId,
+  TrackRequirementFile,
 } from './types/project';
 import { getUiCopy } from './i18n/uiCopy';
 import {
@@ -27,12 +29,18 @@ import {
   subscribeSchoolLibrary,
   publishProjectToLibrary,
   deleteLibraryProject,
+  saveCloudDraft,
+  subscribeCloudDrafts,
+  deleteCloudDraft,
 } from './lib/firebase';
 import {
   loadLocalDrafts,
   saveLocalDraft,
   deleteLocalDraft,
   formatPlanAsText,
+  TrackRequirementsMap,
+  loadTrackRequirements,
+  saveTrackRequirements,
 } from './lib/planStorage';
 
 function generateProjectId() {
@@ -68,6 +76,12 @@ function AppContent() {
   const [chatInput, setChatInput] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastPayload, setLastPayload] = useState<{
+    message?: string;
+    selections?: BuilderSelections;
+    currentPlan?: GraduationProjectPlan | null;
+    userDisplayBubble?: string;
+  } | null>(null);
 
   const [copied, setCopied] = useState(false);
   const [isSavedDraft, setIsSavedDraft] = useState(false);
@@ -76,10 +90,29 @@ function AppContent() {
   const [pendingPrint, setPendingPrint] = useState(false);
 
   const [drafts, setDrafts] = useState<GraduationProjectPlan[]>(() => loadLocalDrafts());
+  const [trackRequirements, setTrackRequirements] = useState<TrackRequirementsMap>(() =>
+    loadTrackRequirements()
+  );
   const [sharedProjects, setSharedProjects] = useState<SchoolProjectDocument[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const handleSetTrackRequirement = useCallback(
+    (trackId: VocationalTrackId, file: TrackRequirementFile | null) => {
+      setTrackRequirements((prev) => {
+        const next: TrackRequirementsMap = { ...prev };
+        if (file) {
+          next[trackId] = file;
+        } else {
+          delete next[trackId];
+        }
+        saveTrackRequirements(next);
+        return next;
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     document.documentElement.lang = uiLang === 'he' ? 'he' : 'ar';
@@ -123,9 +156,10 @@ function AppContent() {
   useEffect(() => {
     if (!authReady || !user) {
       setSharedProjects([]);
+      setDrafts(loadLocalDrafts());
       return;
     }
-    const unsubscribe = subscribeSchoolLibrary(
+    const unsubscribeLibrary = subscribeSchoolLibrary(
       true,
       (projects) => {
         setSharedProjects(projects);
@@ -134,20 +168,45 @@ function AppContent() {
         setAuthError(err.message);
       }
     );
-    return unsubscribe;
+    const unsubscribeDrafts = subscribeCloudDrafts(
+      user.uid,
+      (cloudDrafts) => {
+        const local = loadLocalDrafts();
+        const mergedMap = new Map<string, GraduationProjectPlan>();
+        local.forEach((d) => mergedMap.set(d.id, d));
+        cloudDrafts.forEach((d) => mergedMap.set(d.id, d));
+        const merged = Array.from(mergedMap.values()).sort((a, b) =>
+          (b.updatedAtIso || '').localeCompare(a.updatedAtIso || '')
+        );
+        setDrafts(merged);
+      },
+      (err) => {
+        setAuthError(err.message);
+      }
+    );
+    return () => {
+      unsubscribeLibrary();
+      unsubscribeDrafts();
+    };
   }, [authReady, user]);
 
   const callAdvisorApi = useCallback(
-    async (payload: {
-      message?: string;
-      selections?: BuilderSelections;
-      currentPlan?: GraduationProjectPlan | null;
-      userDisplayBubble?: string;
-    }) => {
+    async (
+      payload: {
+        message?: string;
+        selections?: BuilderSelections;
+        currentPlan?: GraduationProjectPlan | null;
+        userDisplayBubble?: string;
+      },
+      options?: { isRetry?: boolean }
+    ) => {
       setIsGenerating(true);
       setErrorMessage(null);
+      setLastPayload(payload);
 
-      const userBubbleText = payload.userDisplayBubble || payload.message || '';
+      const userBubbleText = options?.isRetry
+        ? ''
+        : payload.userDisplayBubble || payload.message || '';
       const nextHistory: ChatMessage[] = userBubbleText
         ? [
             ...messages,
@@ -165,6 +224,25 @@ function AppContent() {
       }
 
       try {
+        const targetPrimary =
+          payload.selections?.primaryTrack ?? payload.currentPlan?.primaryTrack ?? selections.primaryTrack;
+        const targetSecondary =
+          payload.selections?.secondaryTrack ??
+          payload.currentPlan?.secondaryTrack ??
+          selections.secondaryTrack;
+
+        const activeReqFiles: TrackRequirementFile[] = [];
+        const primaryReq = trackRequirements[targetPrimary];
+        if (primaryReq) {
+          activeReqFiles.push(primaryReq);
+        }
+        if (targetSecondary !== 'none' && targetSecondary !== targetPrimary) {
+          const secondaryReq = trackRequirements[targetSecondary];
+          if (secondaryReq) {
+            activeReqFiles.push(secondaryReq);
+          }
+        }
+
         const res = await fetch('/api/advisor/plan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -173,6 +251,7 @@ function AppContent() {
             selections: payload.selections,
             currentPlan: payload.currentPlan,
             history: nextHistory.map((m) => ({ role: m.role, text: m.text })),
+            requirementsFiles: activeReqFiles,
           }),
         });
 
@@ -225,7 +304,7 @@ function AppContent() {
         setIsGenerating(false);
       }
     },
-    [messages, copy.welcomeGreeting]
+    [messages, copy.welcomeGreeting, selections.primaryTrack, selections.secondaryTrack, trackRequirements]
   );
 
   const handleGenerateFromBuilder = () => {
@@ -250,6 +329,40 @@ function AppContent() {
         uiLang === 'he' ? 'בקשה ליצירת תוכנית מהבחירה המהירה' : 'طلب توليد خطة من لوحة الاختيار السريع',
     });
   };
+
+  const handleUpdatePlanFromBuilder = () => {
+    if (!currentPlan) {
+      handleGenerateFromBuilder();
+      return;
+    }
+    const promptSummary =
+      uiLang === 'he'
+        ? `עדכן והתאם את התוכנית הקיימת לבחירות המעודכנות: מגמה ${selections.primaryTrack}${
+            selections.secondaryTrack !== 'none' ? ` בשילוב ${selections.secondaryTrack}` : ''
+          }, מקצוע ליבה ${selections.coreSubject}, רמה ${selections.level}, שפת פלט ${
+            selections.outputLanguage
+          }.`
+        : `عدّل وحدّث الخطة الحالية لتناسب الاختيارات المحدثة: التخصص ${selections.primaryTrack}${
+            selections.secondaryTrack !== 'none' ? ` مع ${selections.secondaryTrack}` : ''
+          }، موضوع الأساس ${selections.coreSubject}، المستوى ${selections.level}، لغة المخرجات ${
+            selections.outputLanguage
+          }.`;
+
+    callAdvisorApi({
+      message: promptSummary,
+      selections,
+      currentPlan,
+      userDisplayBubble:
+        uiLang === 'he' ? 'עדכון התוכנית הקיימת לפי הבחירות' : 'تحديث الخطة الحالية وفق الاختيارات',
+    });
+  };
+
+  const handleDirectUpdatePlan = useCallback((updatedPlan: GraduationProjectPlan) => {
+    setCurrentPlan(updatedPlan);
+    setIsSavedDraft(false);
+    setIsPublished(false);
+    setCopied(false);
+  }, []);
 
   const handleSendChat = (text: string) => {
     setChatInput('');
@@ -281,6 +394,26 @@ function AppContent() {
     navigateToView('advisor');
   };
 
+  const handleResetBuilder = useCallback(() => {
+    setSelections({
+      primaryTrack: 'ict',
+      secondaryTrack: 'none',
+      coreSubject: 'none',
+      level: 'intermediate',
+      outputLanguage: uiLang,
+    });
+    setTrackRequirements({});
+    saveTrackRequirements({});
+    setChatInput('');
+    setCurrentPlan(null);
+    setMessages([]);
+    setErrorMessage(null);
+    setLastPayload(null);
+    setIsSavedDraft(false);
+    setIsPublished(false);
+    setCopied(false);
+  }, [uiLang]);
+
   const handleCopyPlan = async () => {
     if (!currentPlan) return;
     try {
@@ -306,15 +439,29 @@ function AppContent() {
     setPendingPrint(true);
   };
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!currentPlan) return;
     const updated = saveLocalDraft(currentPlan);
     setDrafts(updated);
     setIsSavedDraft(true);
+    if (user) {
+      try {
+        await saveCloudDraft(currentPlan, user);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'تعذر مزامنة المسودة مع Firebase.');
+      }
+    }
   };
 
-  const handleDeleteDraft = (projectId: string) => {
+  const handleDeleteDraft = async (projectId: string) => {
     setDrafts(deleteLocalDraft(projectId));
+    if (user) {
+      try {
+        await deleteCloudDraft(user.uid, projectId);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'تعذر حذف المسودة من Firebase.');
+      }
+    }
   };
 
   const handlePublishLibrary = async () => {
@@ -498,12 +645,22 @@ function AppContent() {
                   selections={selections}
                   onChangeSelections={setSelections}
                   onGenerateFromBuilder={handleGenerateFromBuilder}
+                  onUpdateFromBuilder={handleUpdatePlanFromBuilder}
+                  hasActivePlan={Boolean(currentPlan)}
+                  onResetBuilder={handleResetBuilder}
                   messages={messages}
                   chatInput={chatInput}
                   onChangeChatInput={setChatInput}
                   onSendChat={handleSendChat}
                   isGenerating={isGenerating}
                   errorMessage={errorMessage}
+                  onRetry={
+                    lastPayload
+                      ? () => callAdvisorApi(lastPayload, { isRetry: true })
+                      : undefined
+                  }
+                  trackRequirements={trackRequirements}
+                  onSetTrackRequirement={handleSetTrackRequirement}
                 />
               </div>
 
@@ -522,6 +679,7 @@ function AppContent() {
                   onPrint={handleAlwaysExportPdf}
                   onSaveDraft={handleSaveDraft}
                   onPublishLibrary={handlePublishLibrary}
+                  onUpdatePlan={handleDirectUpdatePlan}
                   onQuickRefine={(refinePrompt) =>
                     callAdvisorApi({
                       message: refinePrompt,
@@ -629,6 +787,23 @@ function AppContent() {
                 <span>{copy.exportPdfAlwaysBtn}</span>
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Copyright & Contact Row */}
+        <div className="border-t border-slate-100 bg-slate-50/70">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <span>{copy.copyrightText}</span>
+            <a
+              href="mailto:fayad@nz.amalnet.k12.il"
+              className="inline-flex items-center gap-1.5 text-[#0369A1] hover:underline font-medium"
+            >
+              <Mail className="w-3.5 h-3.5 shrink-0" />
+              <span>{copy.contactEmailLabel}</span>
+              <span dir="ltr" className="font-mono-tabular">
+                fayad@nz.amalnet.k12.il
+              </span>
+            </a>
           </div>
         </div>
       </footer>

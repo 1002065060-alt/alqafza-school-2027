@@ -172,3 +172,34 @@ export function getLevelLabel(id: StudentLevel, lang: UiLanguage): string {
   if (lang === 'he') return found.he;
   return `${found.ar} · ${found.he}`;
 }
+
+export type VidsVideoStyle = 'pitch' | 'process' | 'marketing';
+
+export type VidsPromptLanguage = 'en' | 'ar' | 'he';
+
+export interface VidsScene {
+  sceneNumber: number;
+  title: string;
+  visualCue: string;
+  voiceover: string;
+  onScreenText: string;
+}
+
+export interface VidsPromptResult {
+  vidsPrompt: string;
+  videoTitle: string;
+  durationEstimate: string;
+  scenes: VidsScene[];
+}
+
+export interface TrackRequirementFile {
+  trackId: VocationalTrackId;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  base64Data?: string;
+  textContent?: string;
+  uploadedAtIso: string;
+}
+
+

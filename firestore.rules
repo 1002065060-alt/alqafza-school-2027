@@ -103,5 +103,52 @@ service cloud.firestore {
         && isValidId(projectId)
         && existing().authorUid == request.auth.uid;
     }
+
+    match /users/{userId}/drafts/{projectId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(projectId)
+        && request.auth.uid == userId
+        && existing().authorUid == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && request.auth.uid == userId
+        && resource.data.authorUid == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(projectId)
+        && request.auth.uid == userId
+        && isValidSchoolProject(incoming())
+        && incoming().id == projectId
+        && incoming().authorUid == request.auth.uid
+        && incoming().isPublic == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(projectId)
+        && request.auth.uid == userId
+        && existing().authorUid == request.auth.uid
+        && isValidSchoolProject(incoming())
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().isPublic == false
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'summary', 'goals', 'vocationalStudentRole',
+          'coreTeacherIntegration', 'phases', 'rubric', 'primaryTrack',
+          'secondaryTrack', 'coreSubject', 'level', 'outputLanguage',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(projectId)
+        && request.auth.uid == userId
+        && existing().authorUid == request.auth.uid;
+    }
   }
 }
